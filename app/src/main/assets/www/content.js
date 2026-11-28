@@ -159,13 +159,22 @@
       goal: { mask: 'yellowEdges' },
       blocks: [
         { type: 'p', html: 'Xoay <b>U</b> và so màu bên hông của 4 cạnh vàng với các tâm. Luôn xoay được để có ít nhất 2 cạnh khớp:' },
-        { type: 'p', html: '<b>Cả 4 khớp:</b> xong, sang bước sau.<br><b>2 cạnh kề nhau khớp:</b> cầm khối để hai cạnh đó nằm ở <b>phía sau</b> và <b>bên phải</b>, rồi làm công thức.<br><b>2 cạnh đối diện khớp:</b> làm công thức 1 lần ở hướng bất kỳ, xoay U tìm lại, bạn sẽ gặp trường hợp kề nhau.' },
+        { type: 'p', html: '<b>Cả 4 khớp:</b> xong, sang bước sau.<br><b>2 cạnh kề nhau khớp:</b> cầm khối để hai cạnh đó nằm ở <b>phía sau</b> và <b>bên phải</b>, rồi làm công thức.' },
+        { type: 'p', html: '<b>2 cạnh đối diện khớp</b> (ví dụ cạnh trái và cạnh phải khớp, còn cạnh trước và cạnh sau nằm nhầm chỗ của nhau): trường hợp này không cần chọn hướng cầm. Giữ mặt vàng ở trên, mặt bên nào quay về phía bạn cũng được, rồi làm trọn công thức bên dưới <b>đúng một lần</b>, tức là xoay đủ 8 nước từ nước đầu tới nước cuối. Xong thì xoay <b>U</b> từng nấc và so màu lại: lần này sẽ có 2 cạnh <b>kề nhau</b> khớp. Cầm khối để hai cạnh đó nằm phía sau và bên phải, làm công thức thêm một lần nữa là cả 4 cạnh khớp. Có ví dụ chạy từng nước ở cuối bài.' },
         { type: 'formula', alg: SUNE, note: 'Đổi chỗ cạnh phía trước với cạnh bên trái.' },
         { type: 'tops', items: [
           { mask: 'yellowEdges', setup: inv(SUNE), arrows: [[1, 2, 0, 1, true]], caption: 'Trước' },
           { mask: 'yellowEdges', caption: 'Sau' }
         ] },
-        { type: 'demo', title: 'Xem công thức', text: 'Cạnh sau (xanh dương) và cạnh phải (cam) đã khớp sẵn.', mask: 'yellowEdges', alg: SUNE }
+        { type: 'demo', title: 'Xem công thức', text: 'Cạnh sau (xanh dương) và cạnh phải (cam) đã khớp sẵn.', mask: 'yellowEdges', alg: SUNE },
+        { type: 'demo', title: 'Ví dụ: hai cạnh đối diện khớp', text: 'Cạnh trái và cạnh phải đã khớp, cạnh trước và cạnh sau đang nằm nhầm chỗ của nhau. Làm công thức hai lần, giữa hai lần chỉ xoay tầng trên và đổi hướng cầm.',
+          mask: 'yellowEdges', setup: inv(SUNE + ' U y ' + SUNE),
+          segments: [
+            { alg: SUNE, note: 'Chưa có hai cạnh kề nhau nào khớp nên không cần chọn hướng. Cứ cầm khối như đang cầm và làm trọn công thức R U R′ U R U2 R′ U một lần, đủ 8 nước.' },
+            { alg: 'U', note: 'Giờ tìm lại: xoay tầng trên từng nấc, mỗi nấc so màu bên hông của 4 cạnh với các tâm. Ở đây chỉ cần một nấc là có hai cạnh kề nhau cùng khớp.' },
+            { alg: 'y', note: 'Hai cạnh vừa khớp đang ở phía sau và bên trái. Xoay cả khối một phần tư vòng để chúng nằm ở phía sau và bên phải.' },
+            { alg: SUNE, note: 'Đây chính là trường hợp hai cạnh kề nhau. Làm công thức R U R′ U R U2 R′ U thêm một lần nữa, cả 4 cạnh vàng sẽ khớp với tâm.' }
+          ] }
       ]
     },
     {
@@ -243,6 +252,59 @@
       ]
     }
   ];
+
+  /* ----- Hướng dẫn bằng lời: mỗi nước xoay nói theo việc tay làm, không dùng chữ cái ----- */
+  var WORD = {
+    R: 'Phải lên', "R'": 'Phải xuống', L: 'Trái xuống', "L'": 'Trái lên',
+    U: 'Trên sang trái', "U'": 'Trên sang phải', D: 'Đáy sang phải', "D'": 'Đáy sang trái',
+    F: 'Trước xoay phải', "F'": 'Trước xoay trái', B: 'Sau xoay trái', "B'": 'Sau xoay phải',
+    y: 'Xoay cả khối sang trái', "y'": 'Xoay cả khối sang phải', y2: 'Xoay cả khối nửa vòng'
+  };
+  var CHIP = {
+    R: 'Phải ↑', "R'": 'Phải ↓', L: 'Trái ↓', "L'": 'Trái ↑',
+    U: 'Trên ←', "U'": 'Trên →', D: 'Đáy →', "D'": 'Đáy ←',
+    F: 'Trước ↻', "F'": 'Trước ↺', B: 'Sau ↺', "B'": 'Sau ↻',
+    y: 'Cả khối ←', "y'": 'Cả khối →', y2: 'Cả khối ×2'
+  };
+  var SHORT = { R: 'Phải', L: 'Trái', U: 'Trên', D: 'Đáy', F: 'Trước', B: 'Sau' };
+  function norm(label) { return String(label).replace(/′/g, "'"); }
+  function moveWords(label) {
+    label = norm(label);
+    if (WORD[label]) return WORD[label];
+    if (label[1] === '2' && SHORT[label[0]]) return SHORT[label[0]] + ' nửa vòng';
+    return describe(label);
+  }
+  function moveChip(label) {
+    label = norm(label);
+    if (CHIP[label]) return CHIP[label];
+    if (label[1] === '2' && SHORT[label[0]]) return SHORT[label[0]] + ' ×2';
+    return label;
+  }
+  // Tên gọi bằng lời của các công thức (xếp từ dài tới ngắn để thay đúng)
+  var NICK = [
+    ['R U R′ U R U2 R′ U', 'phải lên, phải xuống, phải lên, phải xuống; sau mỗi lần thì tầng trên sang trái, riêng lần thứ ba sang trái hai lần'],
+    ['U R U′ L′ U R′ U′ L', 'phải lên, trái lên, phải xuống, trái xuống; trước mỗi lần thì tầng trên lắc sang trái rồi sang phải'],
+    ['F R U R′ U′ F′', 'mở cửa trước, lên, đẩy, xuống, kéo, đóng cửa trước'],
+    ['R U R′ U′', 'lên, đẩy, xuống, kéo'],
+    ['R′ D′ R D', 'xuống, đáy, lên, đáy'],
+    ['R U R′', 'lên, đẩy, xuống']
+  ];
+  var LAYER = { U: 'tầng trên', D: 'tầng đáy', R: 'mặt phải', L: 'mặt trái', F: 'mặt trước', B: 'mặt sau' };
+  /* Đổi lời ghi chú có ký hiệu thành lời nói thuần */
+  function wordify(html) {
+    var s = String(html);
+    NICK.forEach(function (n) {
+      s = s.split('công thức ' + n[0]).join('bộ “' + n[1] + '”').split(n[0]).join('bộ “' + n[1] + '”');
+    });
+    return s.replace(/(xoay|Xoay|bằng) ([RLUDFB])(?![\w′2])/g, function (m, verb, f) { return (verb === 'bằng' ? 'bằng cách xoay' : verb) + ' ' + LAYER[f]; });
+  }
+  var wordsOn = true;
+  try { wordsOn = localStorage.getItem('rubik.words') !== '0'; } catch (e) { /* bỏ qua */ }
+  root.Words = {
+    on: function () { return wordsOn; },
+    set: function (v) { wordsOn = !!v; try { localStorage.setItem('rubik.words', v ? '1' : '0'); } catch (e) { /* bỏ qua */ } },
+    move: moveWords, chip: moveChip, note: wordify
+  };
 
   root.MASKS = MASKS;
   root.STEPS = STEPS;

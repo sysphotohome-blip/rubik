@@ -86,6 +86,12 @@
   function alg(a) {
     return a.split(/\s+/).filter(Boolean).map(moveName).join(', ');
   }
+  /* Chỉ bỏ thẻ HTML, giữ nguyên ký hiệu xoay (dùng khi gửi nội dung cho Claude) */
+  function strip(html) {
+    var d = document.createElement('div');
+    d.innerHTML = String(html).replace(/<br\s*\/?>/gi, ' ');
+    return d.textContent.replace(/\s+/g, ' ').trim();
+  }
   function plain(html) {
     var d = document.createElement('div');
     d.innerHTML = String(html).replace(/<br\s*\/?>/gi, '. ');
@@ -113,7 +119,7 @@
 
   window.Speech = {
     say: say, stop: stop, status: status, problem: problem,
-    plain: plain, alg: alg, move: move, isOn: isOn, setOn: setOn,
+    plain: plain, strip: strip, alg: alg, move: move, isOn: isOn, setOn: setOn,
     _end: end // MainActivity gọi khi máy đọc xong một câu
   };
 })();

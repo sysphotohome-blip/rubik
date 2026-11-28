@@ -130,6 +130,52 @@
     });
   }
 
+  /* ---------- Hỏi Claude ngay trong bài học ---------- */
+  var LESSON_SYSTEM = [
+    'Bạn là một thầy dạy Rubik kiên nhẫn, đang kèm một người mới học giải khối 3×3 theo phương pháp từng tầng. Người học đang đọc một bài học trong app và bấm nút nhờ bạn giải thích rõ hơn một đoạn chưa hiểu, hoặc tự gõ câu hỏi.',
+    'Tin nhắn đầu tiên có toàn bộ nội dung bài học để bạn nắm ngữ cảnh. Mỗi lần hỏi, app cho biết đoạn người học đang vướng.',
+    '',
+    'Cách giải thích:',
+    '- Nói cụ thể tay làm gì, mắt nhìn vào đâu, theo đúng thứ tự: cầm khối thế nào, so màu ở đâu, xoay gì, xong thì thấy gì. Nếu bài học viết tắt một ý (ví dụ "làm công thức một lần"), hãy nói rõ ý đó nghĩa là làm những gì.',
+    '- Mỗi trường hợp trong đoạn được hỏi, nói riêng cách nhận ra nó và việc phải làm.',
+    '- Chỉ dùng công thức và cách làm có trong bài học. Không tự nghĩ ra công thức mới, không đoán màu hay vị trí viên cụ thể trên khối của người học vì bạn không nhìn thấy khối. Nếu câu hỏi cần biết khối đang ra sao, hãy chỉ cách tự kiểm tra, hoặc gợi ý mở mục Khối 3D để tập giải trong app để được dẫn từng nước trên chính khối của mình.',
+    '- Nếu câu hỏi không liên quan tới Rubik, nói ngắn gọn rằng bạn chỉ giúp về bài học này.',
+    '',
+    'Cách viết:',
+    '- Tiếng Việt, câu ngắn, từ ngữ đời thường. Từ ba đến tám câu, chia thành vài đoạn ngắn cách nhau bằng dòng trống. Không markdown, không gạch đầu dòng, không emoji, vì lời của bạn có thể được giọng máy đọc thành tiếng.',
+    '- Người học thuận tay phải và quen gọi nước xoay bằng lời như app: R là "phải lên", R\' là "phải xuống", L là "trái xuống", L\' là "trái lên", U là "tầng trên sang trái", U\' là "tầng trên sang phải", U2 là "tầng trên nửa vòng", D là "đáy sang phải", D\' là "đáy sang trái", F là "mặt trước xoay phải", F\' là "mặt trước xoay trái", y là "xoay cả khối sang trái" (mặt bên phải ra phía trước). Khi nhắc một nước xoay, hãy nói bằng lời như vậy; có thể ghi kèm ký hiệu trong ngoặc khi nhắc cả một công thức để người học dò lại với bài.',
+    '- Người học cầm khối với mặt vàng ở trên và mặt trắng ở dưới, trừ khi bài học nói khác.'
+  ].join('\n');
+
+  /* o = {messages (lịch sử của bài đang mở, được nối thêm)}  ->  Promise<câu trả lời> */
+  function lesson(o) {
+    if (!hasKey()) return Promise.reject(friendly('Chưa có khoá API.'));
+    var keep = o.messages.length - 1; // nếu hỏng thì bỏ câu hỏi này khỏi lịch sử
+    return client().then(function (c) {
+      return c.beta.messages.create({
+        model: MODEL,
+        max_tokens: 16000,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        output_config: { effort: 'low' },
+        system: LESSON_SYSTEM + (getStyle() ? '\n\nNgười học dặn riêng về cách giải thích, hãy làm theo: ' + getStyle() : ''),
+        messages: o.messages
+      });
+    }).then(function (msg) {
+      if (msg.stop_reason === 'refusal') throw friendly('Claude từ chối trả lời yêu cầu này.');
+      if (msg.stop_reason === 'max_tokens') throw friendly('Câu trả lời của Claude bị cắt giữa chừng.');
+      var text = '';
+      (msg.content || []).forEach(function (b) { if (b.type === 'text') text += b.text; });
+      text = text.trim();
+      if (!text) throw friendly('Claude không trả lời được câu này.');
+      o.messages.push({ role: 'assistant', content: msg.content });
+      return text;
+    }).catch(function (e) {
+      o.messages.length = Math.max(0, keep);
+      throw e;
+    });
+  }
+
   /* Cách giải thích do người học dặn (qua ô trò chuyện), nhớ lại cho các lần sau */
   var STYLE = 'rubik.aiStyle';
   function getStyle() {
@@ -322,6 +368,6 @@
   }
 
   window.AI = {
-    hasKey: hasKey, explain: explain, chat: chat, getStyle: getStyle, setStyle: setStyle, explainError: explainError, renderSettings: renderSettings, model: MODEL
+    hasKey: hasKey, explain: explain, lesson: lesson, chat: chat, getStyle: getStyle, setStyle: setStyle, explainError: explainError, renderSettings: renderSettings, model: MODEL
   };
 })();
