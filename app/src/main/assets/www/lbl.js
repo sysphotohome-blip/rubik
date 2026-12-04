@@ -50,6 +50,11 @@
   /* state: khối với tâm vàng đã ở trên. name(k): tên màu để ghi chú.
      Trả về { steps: [{ id, start, segs: [{ note, alg }], count }], total } */
   function solve(state, name) {
+    // Cánh trắng đã nằm đúng chỗ ở chữ thập thì để yên (để hỏi gợi ý giữa chừng không bị bắt làm lại bông cúc);
+    // nếu cách đó bị kẹt thì giải theo lối cũ.
+    try { return solve0(state, name, true); } catch (e) { return solve0(state, name, false); }
+  }
+  function solve0(state, name, keep) {
     var s = C.clone(state);
     name = name || function (k) { return k; };
     var steps = [], cur = null, seg = null;
@@ -98,9 +103,11 @@
     begin(0);
     function petal(A) { return col(uEdge(A), 'U') === W; }
     function petals() { return SIDES.filter(petal).length; }
+    function placedAt(A) { return keep && col(dEdge(A), 'D') === W && col(dEdge(A), A) === cen(A); }
+    function placed() { return SIDES.filter(placedAt).length; }
     function freeSlot(A) { var g = 0; while (petal(A) && g++ < 4) mv('U'); }
     var guard = 0, i, k, A, p, done;
-    while (petals() < 4) {
+    while (petals() + placed() < 4) {
       if (guard++ > 40) throw new Error('lbl: bông cúc');
       done = false;
       for (i = 0; i < 4 && !done; i++) { // cạnh ở tầng giữa
@@ -116,7 +123,7 @@
       }
       for (i = 0; i < 4 && !done; i++) { // ở đáy, trắng úp xuống
         A = SIDES[i];
-        if (col(dEdge(A), 'D') !== W) continue;
+        if (col(dEdge(A), 'D') !== W || placedAt(A)) continue;
         note('Cánh ' + nW + ' ở đáy, mặt ' + nW + ' úp xuống: xoay U lấy chỗ trống phía trên nó, rồi xoay mặt đó nửa vòng.');
         freeSlot(A);
         mv(A + '2');

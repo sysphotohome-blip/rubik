@@ -156,6 +156,21 @@ canvas.cube { display: block; flex: none; }
 .player > p { margin: 0 0 4px; }
 .stage { position: relative; background: var(--stage); border-radius: 12px; margin-top: 10px; display: grid; place-items: center; }
 .drag { touch-action: pan-y; cursor: grab; }
+.touch { touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.undo-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.undo-row .big-btn { padding: 10px 8px; font-size: 15px; }
+.undo-info { margin: 6px 0 0; font-size: 13.5px; text-align: center; }
+.pad-title { margin-top: 12px !important; }
+.hint-btn { width: 100%; margin: 10px 0 0; }
+.hint { padding: 12px; margin: 10px 0 0; box-shadow: none; background: var(--stage); }
+.hint p { margin: 8px 0; }
+.hint .note { margin: 10px 0; }
+.hint-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.hint-actions .big-btn:only-child { grid-column: 1 / -1; }
+.hint-ai { width: 100%; margin-top: 8px; }
+.hint-ai-out { margin-top: 10px; }
+.hint-ai-out:empty { display: none; }
+.hint-ai-out .ai-box p + p { margin-top: 8px; }
 .flip {
   position: absolute; right: 8px; top: 8px; width: 40px; height: 40px;
   border: 1px solid var(--line); border-radius: 50%; background: var(--card); color: var(--muted);

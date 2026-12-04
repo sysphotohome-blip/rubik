@@ -284,6 +284,53 @@
     });
   }
 
+  /* Tìm ô màu nằm dưới điểm (px, py) trên hình vẽ; o giống drawCube (size, yaw, pitch).
+     Trả về { pos, n, axis, center, project(p) } hoặc null nếu chạm ra ngoài khối. */
+  function pick(state, o, px, py) {
+    var w = o.size, h = o.size;
+    var yaw = (o.yaw == null ? -32 : o.yaw) * Math.PI / 180;
+    var pitch = (o.pitch == null ? 26 : o.pitch) * Math.PI / 180;
+    var cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    var scale = Math.min(w, h) / 5.6, ox = w / 2, oy = h / 2, CAM = 10;
+    function view(p) {
+      var x = p[0] * cy + p[2] * sy, z = -p[0] * sy + p[2] * cy, y = p[1];
+      return [x, y * cp - z * sp, y * sp + z * cp];
+    }
+    function project(p) {
+      var q = view(p), f = CAM / (CAM - q[2]);
+      return [ox + q[0] * scale * f, oy - q[1] * scale * f];
+    }
+    var sg = [[-1, -1], [1, -1], [1, 1], [-1, 1]], best = null;
+    state.forEach(function (c) {
+      c.st.forEach(function (s) {
+        var n = s.n;
+        var ax = n[0] ? 0 : (n[1] ? 1 : 2);
+        var u = AXES[(ax + 1) % 3], v = AXES[(ax + 2) % 3];
+        var center = [c.pos[0] + n[0] * 0.5, c.pos[1] + n[1] * 0.5, c.pos[2] + n[2] * 0.5];
+        var nv = view(n), cv = view(center);
+        if (-nv[0] * cv[0] - nv[1] * cv[1] + nv[2] * (CAM - cv[2]) <= 0.02) return;
+        var pts = sg.map(function (g) {
+          return project([
+            center[0] + (u[0] * g[0] + v[0] * g[1]) * 0.5,
+            center[1] + (u[1] * g[0] + v[1] * g[1]) * 0.5,
+            center[2] + (u[2] * g[0] + v[2] * g[1]) * 0.5
+          ]);
+        });
+        var pos = 0, neg = 0;
+        for (var i = 0; i < 4; i++) {
+          var a = pts[i], b = pts[(i + 1) % 4];
+          var cr = (b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0]);
+          if (cr > 0) pos++; else if (cr < 0) neg++;
+        }
+        if (pos && neg) return;
+        if (!best || cv[2] > best.z) best = { z: cv[2], pos: c.pos.slice(), n: n.slice(), axis: ax, center: center };
+      });
+    });
+    if (!best) return null;
+    best.project = project;
+    return best;
+  }
+
   /* ---------- Sơ đồ mặt trên (SVG) ---------- */
 
   function svgArrows(arrows, cell, off, id) {
@@ -345,7 +392,7 @@
   var api = {
     FACE_N: FACE_N, COLORS: COLORS, solved: solved, clone: clone, parse: parse,
     applyMove: applyMove, apply: apply, invert: invert, repeat: repeat,
-    colorAt: colorAt, isSolved: isSolved, drawCube: drawCube,
+    colorAt: colorAt, isSolved: isSolved, drawCube: drawCube, pick: pick, rotAngle: rotAngle,
     topView: topView, topPattern: topPattern,
     toFacelets: toFacelets, fromFacelets: fromFacelets, facesUniform: facesUniform
   };

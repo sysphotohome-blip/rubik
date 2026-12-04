@@ -226,14 +226,15 @@
     function renderCube(autoScramble) {
       window.appBack(); // đổi chế độ thì thoát toàn màn hình
       main.innerHTML = '';
-      main.appendChild(el('h1', null, 'Xáo trộn khối'));
-      main.appendChild(el('p', null, 'Bấm các nút bên dưới để tự xoay từng mặt, hoặc để app xáo trộn ngẫu nhiên. ' +
-        'Khi khối đã rối, bấm <b>Hướng dẫn giải khối này</b>. Vuốt ngang trên hình để xoay góc nhìn.'));
+      main.appendChild(el('h1', null, 'Khối Rubik trên máy'));
+      main.appendChild(el('p', null, '<b>Đặt ngón tay lên một ô màu rồi vuốt</b> để xoay lớp đó, y như đang cầm khối thật. ' +
+        'Vuốt ở <b>khoảng trống quanh khối</b> để xoay cả khối xem các mặt khác. Xoay nhầm thì bấm <b>Lùi 1 nước</b>, lùi bao nhiêu nước cũng được. ' +
+        'Bí thì bấm <b>Giờ nên làm gì?</b> để xem việc cần làm theo đúng 8 bước của bài học.'));
 
       var card = el('div', 'player card');
       var size = h.bigSize();
       var stage = el('div', 'stage big');
-      var cv = el('canvas', 'cube drag');
+      var cv = el('canvas', 'cube touch');
       cv.style.width = cv.style.height = size + 'px';
       stage.appendChild(cv);
       var flip = el('button', 'flip', h.icons.flip);
@@ -242,6 +243,19 @@
       stage.appendChild(flip);
       card.appendChild(stage);
 
+      var undoRow = el('div', 'undo-row');
+      var bUndo = el('button', 'big-btn', '↶ Lùi 1 nước');
+      bUndo.type = 'button';
+      var bRedo = el('button', 'big-btn', 'Tiến lại ↷');
+      bRedo.type = 'button';
+      undoRow.appendChild(bUndo);
+      undoRow.appendChild(bRedo);
+      card.appendChild(undoRow);
+      var undoInfo = el('p', 'muted undo-info');
+      card.appendChild(undoInfo);
+
+      if (!P.log) P.log = [];
+      if (!P.redo) P.redo = [];
       var yaw = -32, pitch = 26, turn = null, busy = false, queue = [];
       function draw() { C.drawCube(cv, P.state, { size: size, yaw: yaw, pitch: pitch, turn: turn }); }
       h.fullButton(card, stage, size, function (n) {
@@ -260,6 +274,7 @@
           pad.appendChild(b);
         });
       });
+      card.appendChild(el('p', 'muted pad-title', 'Hoặc bấm nút để xoay từng mặt:'));
       card.appendChild(pad);
       card.appendChild(el('p', 'muted', 'Hàng trên xoay theo chiều kim đồng hồ khi nhìn thẳng vào mặt đó, hàng dưới (có dấu ′) xoay ngược lại.'));
       main.appendChild(card);
@@ -267,10 +282,17 @@
       var hist = el('div', 'hist');
       main.appendChild(hist);
 
+      var bHint = el('button', 'big-btn primary hint-btn', 'Giờ nên làm gì?');
+      bHint.type = 'button';
+      card.insertBefore(bHint, card.querySelector('.pad-title'));
+      var hintBox = el('div', 'hint card');
+      hintBox.hidden = true;
+      card.insertBefore(hintBox, card.querySelector('.pad-title'));
+
       var actions = el('div', 'prac-actions');
       var bMix = el('button', 'big-btn', 'Xáo trộn ngẫu nhiên');
       bMix.type = 'button';
-      var bGo = el('button', 'big-btn primary', 'Hướng dẫn giải khối này');
+      var bGo = el('button', 'big-btn', 'Xem trọn lời giải từng nước');
       bGo.type = 'button';
       actions.appendChild(bMix);
       actions.appendChild(bGo);
@@ -282,19 +304,57 @@
       main.appendChild(err);
 
       function update() {
-        var solved = C.isSolved(P.state);
+        var solved = done();
         bGo.disabled = solved;
-        if (solved) { P.hist = []; hist.innerHTML = 'Khối đang ở trạng thái đã giải xong. Hãy xáo trộn nó trước.'; }
+        if (solved) { P.hist = []; hist.innerHTML = 'Cả 6 mặt đang đồng màu. Hãy xáo trộn, hoặc tự vuốt cho khối rối lên rồi tập giải.'; }
         else hist.innerHTML = 'Đã xoay ' + P.hist.length + ' nước: <b>' + P.hist.join(' ').replace(/'/g, '′') + '</b>';
+        bUndo.disabled = !P.log.length;
+        bRedo.disabled = !P.redo.length;
+        undoInfo.textContent = P.log.length ? 'Có thể lùi lại ' + P.log.length + ' nước.' : 'Chưa có nước nào để lùi.';
       }
+      function done() { return C.facesUniform(P.state); }
+      function invLabel(l) { return l.slice(-1) === '2' ? l : (l.slice(-1) === "'" ? l.slice(0, -1) : l + "'"); }
 
-      function push(label, fast) {
-        queue.push({ mv: C.parse(label)[0], fast: fast });
+      function push(label, fast, kind, orig) {
+        queue.push({ mv: C.parse(label)[0], fast: fast, kind: kind, orig: orig });
         if (!busy) run();
+      }
+      // Ghi một nước vừa xoay xong vào khối, vào nhật ký lùi/tiến và vào gợi ý đang mở
+      function commit(mv, kind, orig) {
+        C.applyMove(P.state, mv);
+        P.hist = window.Lbl.simplify(P.hist.concat(mv.label).join(' ')).split(' ').filter(Boolean);
+        if (kind === 'undo') P.redo.push(orig);
+        else {
+          P.log.push(mv.label);
+          if (P.log.length > 3000) P.log.shift();
+          if (kind !== 'redo') P.redo = [];
+        }
+        track(mv.label);
+      }
+      // Dò xem nước vừa xoay có đi đúng lộ trình của gợi ý không (lùi một nước của lộ trình thì lùi theo)
+      function track(label) {
+        var p = plan;
+        if (!p || !p.path) return;
+        if (p.off.length) {
+          if (label === invLabel(p.off[p.off.length - 1])) p.off.pop(); else p.off.push(label);
+        } else if (p.path[p.at] === label) p.at++;
+        else if (p.at > 0 && label === invLabel(p.path[p.at - 1])) p.at--;
+        else p.off.push(label);
+      }
+      function settled() {
+        update();
+        if (hintBox.hidden || !plan) return;
+        if (!plan.path || plan.at >= plan.path.length) { showHint(); return; }
+        if (plan.off.length) {
+          // Xoay khác gợi ý: nếu khối vẫn ở bước đó hoặc xa hơn thì tính lại luôn; nếu bị lùi bước thì báo để người dùng chọn
+          var f = makePlan();
+          if (plan.hold || !f.path || f.hold || curSeg(f).no >= curSeg(plan).no) { adopt(f); }
+        }
+        paintHint();
       }
       function run() {
         var q = queue.shift();
-        if (!q) { busy = false; return; }
+        if (!q) { busy = false; settled(); return; }
         busy = true;
         var mv = q.mv, total = mv.dir * mv.turns * Math.PI / 2;
         var dur = (q.fast ? 110 : 240) * (mv.turns === 2 ? 1.4 : 1), t0 = null;
@@ -305,9 +365,8 @@
           turn = { axis: mv.axis, layers: mv.layers, angle: total * (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2) };
           draw();
           if (t < 1) { requestAnimationFrame(frame); return; }
-          C.applyMove(P.state, mv);
+          commit(mv, q.kind, q.orig);
           turn = null;
-          P.hist = window.Lbl.simplify(P.hist.concat(mv.label).join(' ')).split(' ').filter(Boolean);
           draw(); update();
           run();
         }
@@ -329,11 +388,141 @@
       bMix.onclick = function () { if (!queue.length) scramble(); };
       bReset.onclick = function () {
         if (busy) return;
-        P.state = C.solved(); P.hist = [];
+        P.state = C.solved(); P.hist = []; P.log = []; P.redo = [];
+        plan = null; hintBox.hidden = true;
         draw(); update();
       };
+      bUndo.onclick = function () {
+        if (!P.log.length) return;
+        var l = P.log.pop();
+        push(invLabel(l), true, 'undo', l);
+        update();
+      };
+      bRedo.onclick = function () {
+        if (!P.redo.length) return;
+        push(P.redo.pop(), true, 'redo');
+        update();
+      };
+
+      /* --- Gợi ý: giờ nên làm gì, theo đúng 8 bước của bài học ---
+         Tính lời giải một lần rồi đi theo từng nước người dùng xoay. Không tính lại sau mỗi nước,
+         vì ở bước cuối khối trông rối tạm thời, tính lại sẽ bị đưa về bước 1. */
+      var plan = null, hintAi = 0;
+      function holdRot() {
+        var rot = { U: '', D: 'x2', F: 'x', B: "x'", R: "z'", L: 'z' };
+        for (var f in rot) if (C.colorAt(P.state, C.FACE_N[f], f) === 'U') return rot[f];
+        return '';
+      }
+      function makePlan() {
+        if (done()) return { solved: true };
+        var rot = holdRot();
+        if (rot) return { hold: rot, path: [rot], at: 0, off: [] };
+        var lbl;
+        try { lbl = window.Lbl.solve(C.clone(P.state), function (k) { return NAME[k] || k; }); }
+        catch (e) { return { error: true }; }
+        var pl = { path: [], segOf: [], segs: [], at: 0, off: [] };
+        lbl.steps.forEach(function (st, n) {
+          var info = null;
+          (window.STEPS || []).forEach(function (x) { if (x.id === st.id) info = x; });
+          st.segs.forEach(function (sg, k) {
+            var mvs = C.parse(sg.alg).map(function (m) { return m.label; });
+            pl.segs.push({ no: n + 1, id: st.id, title: info ? info.title : st.id, guide: GUIDE[st.id], note: sg.note, alg: sg.alg,
+              start: pl.path.length, len: mvs.length, k: k + 1, of: st.segs.length });
+            mvs.forEach(function (l) { pl.segOf.push(pl.segs.length - 1); pl.path.push(l); });
+          });
+        });
+        return pl.path.length ? pl : { solved: true };
+      }
+      function curSeg(p) { return p.segs[p.segOf[Math.min(p.at, p.path.length - 1)]]; }
+      function adopt(f) { hintAi++; plan = f; plan.ai = ''; plan.aiSeg = null; }
+      function showHint() {
+        adopt(makePlan());
+        hintBox.hidden = false;
+        paintHint();
+      }
+      function paintHint() {
+        var p = plan, W = window.Words, html;
+        if (p.solved) {
+          html = '<span class="note-tag">Xong</span>Cả 6 mặt đã đồng màu, không còn gì phải làm. Hãy xáo trộn rồi tập lại.';
+        } else if (p.error) {
+          html = '<span class="note-tag">Lỗi</span>Chưa tìm được cách giải cho trạng thái này.';
+        } else if (p.hold) {
+          html = '<span class="step-num">Trước khi bắt đầu</span>' +
+            '<p>Bài học 8 bước luôn cầm khối với <b>tâm vàng ở trên, tâm trắng ở dưới</b>. Khối của bạn đang để tâm vàng ở mặt khác, hãy xoay cả khối lại trước.</p>' +
+            '<div class="hint-actions"><button type="button" class="big-btn primary" data-do="all">Xoay cả khối giúp tôi</button></div>';
+        } else {
+          var sg = curSeg(p), doneN = p.at - sg.start;
+          var chips = p.path.slice(sg.start, sg.start + sg.len).map(function (l, i) {
+            return '<span class="chip' + (i < doneN ? ' done' : (i === doneN && !p.off.length ? ' now' : '')) + '">' + W.chip(l).replace(/'/g, '′') + '</span>';
+          }).join(' ');
+          html = '<span class="step-num">Bạn đang ở bước ' + sg.no + '/8</span> <b>' + sg.title + '</b> · ' +
+            '<a class="inline-link" href="#/' + sg.id + '">Xem bài học</a>' +
+            '<p><b>Mục tiêu của bước.</b> ' + sg.guide.goal + '</p>' +
+            '<div class="note"><span class="note-tag">Việc cần làm bây giờ (việc ' + sg.k + '/' + sg.of + ' của bước)</span>' + W.note(sg.note) + '</div>' +
+            '<div class="chips">' + chips + '</div>';
+          if (p.off.length) {
+            html += '<div class="note warn"><span class="note-tag">Bạn vừa xoay khác gợi ý</span>Có ' + p.off.length + ' nước không nằm trong gợi ý, ' +
+              'và nếu đi tiếp từ đây thì phải làm lại từ một bước trước đó. Bấm <b>Lùi 1 nước</b> để quay lại đúng đường, hoặc để app tính lại.</div>' +
+              '<div class="hint-actions"><button type="button" class="big-btn primary" data-do="undo">↶ Lùi 1 nước</button>' +
+              '<button type="button" class="big-btn" data-do="fresh">Tính lại từ đây</button></div>';
+          } else {
+            html += '<p class="muted">Ô được tô đậm là nước kế tiếp. Bạn tự vuốt trên khối, hoặc để app xoay giúp. Còn khoảng ' +
+              (p.path.length - p.at) + ' nước nữa là xong cả khối.</p>' +
+              '<div class="hint-actions">' +
+                '<button type="button" class="big-btn primary" data-do="one">Xoay giúp 1 nước</button>' +
+                '<button type="button" class="big-btn" data-do="all">Xoay hết việc này</button>' +
+              '</div>' +
+              '<button type="button" class="big-btn hint-ai" data-do="ai">Nhờ Claude giải thích việc này</button>' +
+              '<div class="hint-ai-out">' + (p.aiSeg === sg ? p.ai : '') + '</div>';
+          }
+        }
+        hintBox.innerHTML = html + '<button type="button" class="link-btn" data-do="close">Ẩn gợi ý</button>';
+      }
+      function esc2(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+      function askAi() {
+        var p = plan, sg = curSeg(p), my = ++hintAi;
+        function put(html) { if (plan !== p || my !== hintAi) return; p.ai = html; p.aiSeg = sg; paintHint(); }
+        if (!window.AI.hasKey()) {
+          put('<div class="note warn"><span class="note-tag">Cần khoá API</span>Muốn Claude giải thích, bạn nhập khoá API ở trang <a class="inline-link" href="#/tro-ly">Trợ lý Claude</a> trước.</div>');
+          return;
+        }
+        put('<div class="ai-status busy">Claude đang soạn lời giải thích…</div>');
+        window.AI.explain({
+          no: sg.no, title: sg.title, goal: sg.guide.goal, why: sg.guide.why,
+          tasks: [{ note: window.Speech.plain(sg.note), alg: sg.alg }]
+        }).then(function (d) {
+          if (stopped || !h.alive()) return;
+          put('<div class="ai-box"><span class="note-tag">Claude giải thích</span><p>' + esc2(d.intro) + '</p>' +
+            (d.tasks[0] ? '<p>' + esc2(d.tasks[0]) + '</p>' : '') + '</div>');
+          if (plan === p && my === hintAi && window.Speech.isOn() && !window.Speech.problem()) window.Speech.say([d.intro + ' ' + (d.tasks[0] || '')]);
+        }, function (e) {
+          put('<div class="ai-status err">' + esc2(window.AI.explainError(e)) + '</div>');
+        });
+      }
+      bHint.onclick = function () {
+        if (!idle()) return;
+        showHint();
+        hintBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      };
+      hintBox.addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('[data-do]') : null;
+        if (!b || !plan) return;
+        var what = b.getAttribute('data-do');
+        if (what === 'close') { hintBox.hidden = true; plan = null; hintAi++; return; }
+        if (what === 'ai') { askAi(); return; }
+        if (what === 'undo') { bUndo.onclick(); return; }
+        if (!idle()) return;
+        if (what === 'fresh') { showHint(); return; }
+        if (!plan.path || plan.off.length || plan.at >= plan.path.length) return;
+        var end = plan.hold ? plan.path.length : (what === 'one' ? plan.at + 1 : curSeg(plan).start + curSeg(plan).len);
+        plan.path.slice(plan.at, end).forEach(function (l) { push(l, false); });
+        stage.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
+
       bGo.onclick = function () {
-        if (busy || C.isSolved(P.state)) return;
+        if (busy || done()) return;
+        var rot = holdRot();
+        if (rot) { C.apply(P.state, rot); P.log = []; P.redo = []; draw(); }
         try {
           var start = C.clone(P.state);
           P.guide = { start: start, lbl: window.Lbl.solve(start, function (k) { return NAME[k] || k; }), at: 0 };
@@ -348,24 +537,94 @@
       };
       flip.onclick = function () { pitch = -pitch; if (!busy) draw(); };
 
-      // Vuốt ngang để xoay góc nhìn
+      // Chạm vào ô màu rồi vuốt: xoay lớp chứa ô đó. Vuốt ngoài khối: xoay góc nhìn.
+      var AX = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+      var SLICE = { '0,1': ['R', -1], '0,-1': ['L', 1], '0,0': ['M', 1], '1,1': ['U', -1], '1,-1': ['D', 1], '1,0': ['E', 1],
+        '2,1': ['F', -1], '2,-1': ['B', 1], '2,0': ['S', -1] };
+      function sliceLabel(axis, layer, q) {
+        var s = SLICE[axis + ',' + layer];
+        return s[0] + (Math.abs(q) === 2 ? '2' : (q * s[1] > 0 ? '' : "'"));
+      }
       var drag = null;
       cv.addEventListener('pointerdown', function (e) {
-        drag = { x: e.clientX, yaw: yaw };
+        if (drag) return;
+        var r = cv.getBoundingClientRect();
+        var hit = idle() ? C.pick(P.state, { size: size, yaw: yaw, pitch: pitch },
+          (e.clientX - r.left) * size / r.width, (e.clientY - r.top) * size / r.height) : null;
+        drag = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw: yaw, pitch: pitch, hit: hit, layer: null, angle: 0 };
         try { cv.setPointerCapture(e.pointerId); } catch (x) { /* bỏ qua */ }
+        e.preventDefault();
       });
       cv.addEventListener('pointermove', function (e) {
-        if (!drag) return;
-        yaw = drag.yaw + (e.clientX - drag.x) * 0.6;
-        if (!busy) draw();
+        if (!drag || e.pointerId !== drag.id) return;
+        var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (!drag.hit) {
+          yaw = drag.yaw + dx * 0.6;
+          pitch = Math.max(-75, Math.min(75, drag.pitch + dy * 0.4));
+          if (!busy) draw();
+          return;
+        }
+        if (!drag.layer) {
+          if (dx * dx + dy * dy < 81 || !idle()) return;
+          var ht = drag.hit, c0 = ht.project(ht.center), best = null;
+          for (var a = 0; a < 3; a++) {
+            if (a === ht.axis) continue;
+            var c1 = ht.project([ht.center[0] + AX[a][0], ht.center[1] + AX[a][1], ht.center[2] + AX[a][2]]);
+            var vx = c1[0] - c0[0], vy = c1[1] - c0[1], len = Math.sqrt(vx * vx + vy * vy) || 1;
+            var dot = Math.abs(dx * vx + dy * vy) / len;
+            if (!best || dot > best.dot) best = { a: a, ux: vx / len, uy: vy / len, len: len, dot: dot };
+          }
+          var b = 3 - ht.axis - best.a; // trục quay của lớp
+          var moved = C.rotAngle(ht.center, b, 0.01);
+          var sense = moved[best.a] - ht.center[best.a] > 0 ? 1 : -1;
+          drag.layer = { axis: b, layers: [ht.pos[b]], ux: best.ux, uy: best.uy, k: sense / (best.len * 1.4) };
+          busy = true; // giữ hàng đợi lại cho tới khi buông tay
+        }
+        var L = drag.layer;
+        drag.angle = Math.max(-Math.PI, Math.min(Math.PI, (dx * L.ux + dy * L.uy) * L.k));
+        turn = { axis: L.axis, layers: L.layers, angle: drag.angle };
+        draw();
       });
-      cv.addEventListener('pointerup', function () { drag = null; });
-      cv.addEventListener('pointercancel', function () { drag = null; });
+      function release(e, cancel) {
+        if (!drag || (e && e.pointerId !== drag.id)) return;
+        var d = drag;
+        drag = null;
+        if (!d.layer) return;
+        var L = d.layer, from = d.angle;
+        var q = cancel ? 0 : Math.round(from / (Math.PI / 2));
+        if (!cancel && !q && Math.abs(from) > 0.3) q = from > 0 ? 1 : -1;
+        var to = q * Math.PI / 2, t0 = null, dur = 90 + 80 * Math.abs(to - from);
+        function frame(ts) {
+          if (stopped || !h.alive()) return;
+          if (t0 === null) t0 = ts;
+          var t = Math.min(1, (ts - t0) / dur);
+          turn = { axis: L.axis, layers: L.layers, angle: from + (to - from) * (1 - (1 - t) * (1 - t)) };
+          draw();
+          if (t < 1) { requestAnimationFrame(frame); return; }
+          turn = null;
+          if (q) commit(C.parse(sliceLabel(L.axis, L.layers[0], q))[0]);
+          draw(); update();
+          run();
+        }
+        requestAnimationFrame(frame);
+      }
+      cv.addEventListener('pointerup', function (e) { release(e, false); });
+      cv.addEventListener('pointercancel', function (e) { release(e, true); });
 
-      function idle() { return !busy && !queue.length; }
+      function idle() { return !busy && !queue.length && !(drag && drag.layer); }
       function cubeStatus() {
         return 'Chế độ khối. ' + (C.isSolved(P.state) ? 'Khối đang ở trạng thái đã giải xong.'
-          : 'Khối đang rối. Các nước đã xoay tính từ khối đã giải: ' + P.hist.join(' ') + '.');
+          : 'Khối đang rối. Các nước đã xoay tính từ khối đã giải: ' + P.hist.join(' ') + '.') + nowStatus();
+      }
+      // Cho Claude biết khối đang ở bước nào của 8 bước, để trả lời "giờ làm gì" cho đúng bài
+      function nowStatus() {
+        var p;
+        try { p = plan && plan.path && !plan.off.length && plan.at < plan.path.length ? plan : makePlan(); } catch (e) { return ''; }
+        if (p.hold) return ' Tâm vàng chưa ở trên: cần xoay cả khối (' + p.hold + ') trước khi giải.';
+        if (!p.path) return '';
+        var sg = curSeg(p);
+        return ' Theo cách giải 8 bước, khối đang ở bước ' + sg.no + '/8 (' + sg.title + '). Việc kế tiếp: ' +
+          window.Speech.plain(sg.note) + ' Các nước của việc này: ' + sg.alg + '. Người dùng có nút "Giờ nên làm gì?" để xem gợi ý này trên màn hình.';
       }
       ctl = {
         mode: 'cube',
